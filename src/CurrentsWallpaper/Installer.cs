@@ -43,7 +43,7 @@ internal static class Installer
         string target = Path.Combine(InstallFolder, "CurrentsWallpaper.exe");
         File.Copy(Environment.ProcessPath!, target, overwrite: true);
 
-        string? cover = CoverImage.FindCoverPath(null);
+        string? cover = CoverImage.FindCoverPath(null) ?? CoverDownloader.TryDownload();
         Directory.CreateDirectory(Settings.Folder);
         if (cover != null && !Path.GetDirectoryName(Path.GetFullPath(cover))!.Equals(Settings.Folder, StringComparison.OrdinalIgnoreCase))
             File.Copy(cover, Path.Combine(Settings.Folder, "cover" + Path.GetExtension(cover).ToLowerInvariant()), overwrite: true);

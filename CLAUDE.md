@@ -1,43 +1,43 @@
 # Currents Wallpaper
 
-App Windows qui remplace le fond d'écran par un rendu **ASCII-art animé** de la pochette de l'album *Currents* de Tame Impala (lignes violettes, ligne rouge, sphère métallique, écoulement autour de la sphère).
+Windows app that replaces the wallpaper with an **animated ASCII-art** rendering of Tame Impala's *Currents* album cover (purple grooves, red line, metal sphere, flow around the sphere).
 
-## Objectifs
-- Rendu ASCII dynamique fluide (24 fps par défaut) de la pochette ; seul le courant rouge (ligne, abords de la sphère, traînée) bouge, le reste ne change pas de caractère.
-- S'affiche **derrière les icônes du bureau**, icônes cliquables, sur tous les écrans.
-- Faible consommation : CPU < 1 % ; pause quand la session est verrouillée, sur batterie, ou quand la fenêtre active couvre l'écran.
-- Démarrage avec Windows, icône dans la zone de notification (Pause, Démarrer avec Windows, Réglages, Quitter).
+## Goals
+- Smooth animated ASCII rendering of the cover (24 fps by default). Only the red stream moves (line, around the sphere, trail); every other cell keeps the same character.
+- Shown **behind the desktop icons**, icons stay clickable, on every screen.
+- Low footprint: CPU < 1 %. Pauses when the session is locked, on battery, or while the active window covers the screen.
+- Starts with Windows; tray icon (Pause, Start with Windows, Settings, Quit).
 
-## Contraintes
-- Cible : Windows 10/11 uniquement.
-- Rendu = la pochette elle-même, couleurs exactes. L'image n'est jamais incluse dans le dépôt ni l'app : l'utilisateur fournit sa copie (`--cover=chemin`, sinon `assets/cover.jpg` en dev — ignoré par git —, sinon `%APPDATA%\CurrentsWallpaper\cover.jpg`).
-- Aucune modification permanente du fond d'écran système : restaurer l'état d'origine à la fermeture.
+## Constraints
+- Target: Windows 10/11 only.
+- Rendering = the cover itself, exact colours. The image is **never** committed or shipped: `--cover=path`, else `assets/cover.jpg` in dev (git-ignored), else `%APPDATA%\CurrentsWallpaper\cover.jpg`, else downloaded from the iTunes Search API on first run (`CoverDownloader.cs`).
+- No permanent change to the system wallpaper: restore the original state on exit.
 
 ## Conventions
-- Langue du code et des commits : anglais. Échanges avec l'utilisateur : français.
-- Paramètres (fps, police, taille, ramp de caractères, atténuation/boost, vitesse, pauses) dans `%APPDATA%\CurrentsWallpaper\settings.json` (`Settings.cs`), écrit avec les valeurs par défaut au premier lancement.
-- Mettre à jour ce fichier quand la stack, les commandes de build ou l'architecture changent.
+- Code, commits and repository docs: English. Conversation with the user: French.
+- Settings (fps, font, size, character ramp, dim/boost, speed, pauses) live in `%APPDATA%\CurrentsWallpaper\settings.json` (`Settings.cs`), written with defaults on first run. Do not hard-code them.
+- Update this file when the stack, build commands or architecture change.
 
 ## Architecture
-- `Program.cs` : arguments, `TrayContext` (une `WallpaperWindow` par écran, menu, pauses, reconstruction si Explorer redémarre — message `TaskbarCreated` — ou si les écrans changent, vérification de l'accrochage toutes les 5 s).
-- `Desktop.cs` : accrochage au bureau. Mise en page « raised » (24H2+, `Progman` en `WS_EX_NOREDIRECTIONBITMAP`) : enfant **layered** de `Progman`, juste sous `SHELLDLL_DefView`, le `WorkerW` système repoussé en dessous. Mise en page classique : enfant du `WorkerW` de premier niveau.
-- `WallpaperWindow.cs` : fenêtre WinForms accrochée, avec un enfant `WS_EX_NOREDIRECTIONBITMAP` affiché par DirectComposition.
-- `DCompPresenter.cs` : Direct3D 11 + swap chain de composition (Vortice). Le CPU envoie une texture d'une texel par cellule (couleur + index de glyphe) ; un pixel shader dessine les glyphes depuis un atlas.
-- `AsciiRenderer.cs` : calcule les cellules (advection par flow-map à deux phases) ; `Render(Graphics…)` sert encore au `--snapshot`.
-- `FlowField.cs` : champ de vitesse (écoulement potentiel autour de la sphère, sillage qui suit la traînée), nul hors du courant rouge.
-- `CoverImage.cs` : chargement, effacement des titres, rainures uniformes en amont, remplissage des côtés (point de fuite mesuré).
-- `Installer.cs` : installation par utilisateur (`%LOCALAPPDATA%\Programs\CurrentsWallpaper`, clé `HKCU\…\Run`).
+- `Program.cs`: arguments; `TrayContext` (one `WallpaperWindow` per screen, menu, pauses, rebuild when Explorer restarts — `TaskbarCreated` — or screens change, attachment check every 5 s).
+- `Desktop.cs`: desktop hosting. "Raised" layout (24H2+, `Progman` has `WS_EX_NOREDIRECTIONBITMAP`): **layered** child of `Progman`, right below `SHELLDLL_DefView`, system `WorkerW` pushed below. Classic layout: child of the top-level `WorkerW`.
+- `WallpaperWindow.cs`: WinForms window attached to the desktop, with a `WS_EX_NOREDIRECTIONBITMAP` child shown through DirectComposition.
+- `DCompPresenter.cs`: Direct3D 11 + composition swap chain (Vortice). The CPU uploads one texel per cell (colour + glyph index); a pixel shader draws glyphs from an atlas.
+- `AsciiRenderer.cs`: computes cells (two-phase flow-map advection); `Render(Graphics…)` is still used by `--snapshot`.
+- `FlowField.cs`: velocity field (potential flow around the sphere, wake following the trail), zero outside the red stream.
+- `CoverImage.cs`: loading, title removal, uniform upstream grooves, side fill (measured vanishing point).
+- `Installer.cs`: per-user install (`%LOCALAPPDATA%\Programs\CurrentsWallpaper`, `HKCU\…\Run` key).
 
-## Points connus
-- Windows 11 24H2+/26H2 : le bureau n'affiche **pas** le contenu GDI ni DirectX « redirigé » d'une fenêtre étrangère accrochée à `Progman` — seul le contenu **DirectComposition** est composé (c'est ce que fait Lively via WebView2). WPF retire de lui-même `WS_EX_LAYERED` : ne pas l'utiliser pour la fenêtre accrochée.
-- La fenêtre doit être attachée **après** `Show()` (sinon WinForms la reparente sous sa parking window) et sans `WS_CLIPSIBLINGS`.
-- `SendMessageTimeout(0x052C)` et l'accrochage déclenchent des `DisplaySettingsChanged`/`TaskbarCreated` : ne reconstruire que si les écrans ou `Progman` ont réellement changé, sinon boucle.
-- Les captures d'écran de l'outil computer-use ne montrent une app que si elle est dans la liste autorisée (`currentswallpaper.exe`).
-- Smart App Control : désactivé par l'utilisateur sur la machine de dev. Ne jamais chercher à le contourner.
+## Known issues
+- Windows 11 24H2+/26H2: the desktop does **not** composite GDI or redirected DirectX content of a foreign window attached to `Progman` — only **DirectComposition** content (that is what Lively does through WebView2). WPF strips `WS_EX_LAYERED` by itself: do not use it for the attached window.
+- Attach the window **after** `Show()` (otherwise WinForms re-parents it under its parking window) and without `WS_CLIPSIBLINGS`.
+- `SendMessageTimeout(0x052C)` and attaching trigger `DisplaySettingsChanged`/`TaskbarCreated`: rebuild only when the screens or `Progman` really changed, otherwise it loops.
+- Computer-use screenshots only show the app if `currentswallpaper.exe` is in the allow-list.
+- Smart App Control: turned off by the user on the dev machine. Never try to bypass it.
 
-## Commandes
-Solution : `CurrentsWallpaper.slnx`, projet : `src/CurrentsWallpaper/` (net10.0-windows).
-- Build : `dotnet build`
-- Lancer (dev) : `dotnet run --project src/CurrentsWallpaper` (`--mode=window` : fenêtre normale pour déboguer ; `--snapshot=f.png` : une image 1920×1080 ; `--noflow`)
-- Publier : `dotnet publish src/CurrentsWallpaper -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish`
-- Installer / désinstaller : `publish\CurrentsWallpaper.exe --install` / `--uninstall`
+## Commands
+Solution: `CurrentsWallpaper.slnx`, project: `src/CurrentsWallpaper/` (net10.0-windows). GitHub: `melmasset/currents-wallpaper`.
+- Build: `dotnet build`
+- Run (dev): `dotnet run --project src/CurrentsWallpaper` (`--mode=window`: normal window for debugging; `--snapshot=f.png`: one 1920×1080 frame; `--noflow`)
+- Publish: `dotnet publish src/CurrentsWallpaper -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish`
+- Install / uninstall: `publish\CurrentsWallpaper.exe --install` / `--uninstall`

@@ -1,4 +1,4 @@
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 
 namespace CurrentsWallpaper;
 
@@ -40,7 +40,9 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) => TrayContext.Trace(e.Exception.ToString());
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.Run(new TrayContext(CoverImage.FindCoverPath(cover), settings));
+        // First run: fetch the artwork (not shipped with the app) if the user has not supplied a copy.
+        string? coverPath = CoverImage.FindCoverPath(cover) ?? CoverDownloader.TryDownload();
+        Application.Run(new TrayContext(coverPath, settings));
     }
 }
 
@@ -68,7 +70,7 @@ internal sealed class TrayContext : ApplicationContext
         BuildWindows();
 
         _pause = new ToolStripMenuItem("Pause", null, (_, _) => { _pause!.Checked = !_pause.Checked; UpdatePause(); });
-        _autostart = new ToolStripMenuItem("Démarrer avec Windows", null, (_, _) =>
+        _autostart = new ToolStripMenuItem("Start with Windows", null, (_, _) =>
         {
             if (Installer.IsAutostartEnabled) Installer.DisableAutostart(); else Installer.EnableAutostart(Environment.ProcessPath!);
             _autostart!.Checked = Installer.IsAutostartEnabled;
@@ -77,9 +79,9 @@ internal sealed class TrayContext : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(_pause);
         menu.Items.Add(_autostart);
-        menu.Items.Add("Réglages…", null, (_, _) => OpenSettings());
+        menu.Items.Add("Settings…", null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quitter", null, (_, _) => ExitThread());
+        menu.Items.Add("Quit", null, (_, _) => ExitThread());
 
         _tray = new NotifyIcon
         {
@@ -89,8 +91,8 @@ internal sealed class TrayContext : ApplicationContext
             Visible = true,
         };
         if (coverPath == null)
-            _tray.ShowBalloonTip(8000, "Pochette introuvable",
-                $"Place ta copie de la pochette dans {Settings.Folder}\\cover.jpg puis relance l'app.", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(8000, "Album cover not found",
+                $"Could not download it. Put a copy of the cover in {Settings.Folder}\\cover.jpg and restart the app.", ToolTipIcon.Info);
 
         _messages = new MessageWindow(RebuildIfChanged);
         SystemEvents.DisplaySettingsChanged += OnDisplayChanged;

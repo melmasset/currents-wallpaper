@@ -1,13 +1,14 @@
-ï»¿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace CurrentsWallpaper;
 
 /// <summary>
-/// The source picture, downsampled to a colour grid (2Ã— the ASCII grid) and sampled in image
+/// The source picture, downsampled to a colour grid (2× the ASCII grid) and sampled in image
 /// coordinates (u, v in 0..1), so the flow can displace the texture freely.
-/// The album cover is NOT shipped with the app: the user supplies their own copy (see <see cref="FindCoverPath"/>).
+/// The album cover is NOT shipped with the app: the user supplies a copy (see <see cref="FindCoverPath"/>),
+/// otherwise it is downloaded on first run (<see cref="CoverDownloader"/>).
 /// </summary>
 internal sealed class CoverImage
 {
@@ -135,7 +136,7 @@ internal sealed class CoverImage
     }
 
     /// <summary>
-    /// Rebuilds the colour grid for a colsÃ—rows ASCII grid. The whole image is shown ("contain"),
+    /// Rebuilds the colour grid for a cols×rows ASCII grid. The whole image is shown ("contain"),
     /// centred; the extra space on the sides (or top/bottom) stays black.
     /// </summary>
     public void Resample(int cols, int rows, float cellAspect)
@@ -242,7 +243,7 @@ internal sealed class CoverImage
                 var (slope, coherence, energy) = PatchOrientation(lum, w, h, new RectangleF(pu - 0.02f, pv - 0.02f, 0.04f, 0.04f));
                 if (coherence < 0.6 || energy < 300 || slope < 0.3f || slope > 3f) continue;
 
-                // Line through (pu, pv) with slope s: VPv - sÂ·VPu = pv - sÂ·pu.
+                // Line through (pu, pv) with slope s: VPv - s·VPu = pv - s·pu.
                 double wgt = coherence, s = slope, rhs = pv - s * pu;
                 a11 += wgt * s * s; a12 += -wgt * s; a22 += wgt; b1 += -wgt * s * rhs; b2 += wgt * rhs;
                 used++;
@@ -472,7 +473,7 @@ internal sealed class CoverImage
         return LerpColor(_profile[b0], _profile[(b0 + 1) % ProfileBins], fb - MathF.Floor(fb));
     }
 
-    /// <summary>Averaged over the grid pixel (4Ã—4), like the cover's own bicubic downscale (no aliasing).</summary>
+    /// <summary>Averaged over the grid pixel (4×4), like the cover's own bicubic downscale (no aliasing).</summary>
     private int StreamlineGrooveAveraged(float u, float v)
     {
         const int n = 4;
