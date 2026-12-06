@@ -2,6 +2,10 @@
 
 Animated wallpaper for Windows: the cover of Tame Impala's album *Currents* turned into **full-colour ASCII art**, with the red stream flowing around the metal sphere. It runs **behind the desktop icons** (which stay clickable), on every screen.
 
+![Currents Wallpaper in action](currents-preview.gif)
+
+
+
 - Only the red stream moves (the line, around the sphere, the trail); the rest of the picture stays still.
 - Very light: about 0.5 % CPU; the characters are drawn by the GPU.
 - Pauses automatically when the session is locked, on battery, or while the active window is maximised / full screen.
